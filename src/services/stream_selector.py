@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from src.config.reward_priority import RewardPriority
 from src.config.settings import Settings
@@ -23,6 +23,8 @@ class StreamSelector:
                 or drop.ends_at <= now
                 or not drop.is_mineable
                 or drop.awaiting_account_link
+                or drop.claim_held is True
+                or drop.waiting_for_claim is True
             ):
                 continue
 
@@ -111,7 +113,7 @@ class StreamSelector:
         queued_ids: set[int] = set()
         games_to_watch = settings.games_to_watch
         mining_benefits = settings.mining_benefits
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         next_hour = now + timedelta(hours=1)
 
         for game_name in games_to_watch:

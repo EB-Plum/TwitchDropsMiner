@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import partial
+from time import monotonic
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import aiohttp
@@ -385,6 +386,7 @@ class InventoryService:
         status_update(_.t["gui"]["status"]["fetching_inventory"])
 
         # fetch in-progress campaigns (inventory)
+        inventory_fetch_started_at = monotonic()
         response = await self._twitch.gql_request(GQL_OPERATIONS["Inventory"])
         inventory: JsonType = response["data"]["currentUser"]["inventory"]
         ongoing_campaigns: list[JsonType] = inventory["dropCampaignsInProgress"] or []
@@ -435,13 +437,17 @@ class InventoryService:
             for campaign_data in inventory_data.values()
         ]
         campaigns.extend(await self.fetch_reward_campaigns())
+        for campaign in campaigns:
+            for drop in campaign.drops:
+                if (previous := self._twitch._drops.get(drop.id)) is not None:
+                    drop.retain_deferred_claim(previous, inventory_fetch_started_at)
         campaigns.sort(key=lambda c: c.active, reverse=True)
         campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
         campaigns.sort(key=lambda c: c.eligible, reverse=True)
 
         self._clear_inventory_state()
         switch_triggers: set[datetime] = set()
-        next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
+        next_hour = datetime.now(UTC) + timedelta(hours=1)
 
         # add the campaigns to the internal inventory
         for campaign in campaigns:
@@ -482,7 +488,7 @@ class InventoryService:
         self._twitch._mnt_triggers.extend(sorted(switch_triggers))
 
         # trim out all triggers that we're already past
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         while self._twitch._mnt_triggers and self._twitch._mnt_triggers[0] <= now:
             self._twitch._mnt_triggers.popleft()
 
