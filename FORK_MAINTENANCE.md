@@ -70,9 +70,9 @@ unrelated branches/tags. Protect the resulting mirror against future force pushe
 
 ## Images, deployment, and rollback
 
-The existing Compose file preserves the GHCR image, Asia/Seoul timezone, ports,
-data/log mounts, and Watchtower. Continue using it from `fork/production`, **not**
-from `main`, whose Compose file is the upstream source-build configuration.
+Use the Compose file on `fork/production` for the published GHCR image,
+Asia/Seoul timezone, ports, and data/log mounts. The `main` branch uses the
+upstream source-build configuration.
 
 A successful production run publishes:
 
@@ -83,15 +83,25 @@ A successful production run publishes:
   enforced immutable references; use `ghcr.io/eb-plum/twitch-drops-miner@sha256:...`
   for an immutable image reference.
 
-The configured Watchtower checks hourly and can replace the running container after
-`latest` changes. Its `--cleanup` can remove old local images. Before migration or
-riskier upgrades, pause Watchtower on the actual host, save the running image digest,
-and back up the persistent data directory using a consistent stopped-app snapshot.
-Repository changes do not themselves pause Watchtower or back up host data.
-Do not publish a trial image under `latest`.
+If an existing host still has the old `twitch-drops-miner-watchtower` container,
+stop and remove it once on that host so it no longer updates the miner.
 
-For rollback, pause Watchtower, set the Compose image to the saved digest, pull and
-recreate the miner with the same mounts, then verify its health and login. Do not use
-`down -v`. Image rollback does not reverse data-format migrations; consult release
-notes and restore a compatible data backup only when needed. Resume automatic updates
-only after deciding which image/tag should be followed.
+```bash
+docker stop twitch-drops-miner-watchtower && docker rm twitch-drops-miner-watchtower
+```
+
+Image updates are manual. From the deployment checkout, pull the configured tag
+and apply the image to the existing service.
+
+```bash
+docker compose pull twitch-drops-miner && docker compose up -d twitch-drops-miner
+```
+
+Before migration or a riskier upgrade, save the running image digest and back up
+the persistent data directory using a consistent stopped-app snapshot. Reserve
+`latest` for images published by the production workflow.
+
+For rollback, set the Compose image to the saved digest, pull and recreate the
+miner with the same mounts, then verify its health and login. Keep the persistent
+data and volumes. For upgrades that changed the data format, consult the release
+notes and restore a compatible data backup if needed.
